@@ -10,6 +10,7 @@
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
   <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <style>
     @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
     body { font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; }
@@ -3879,75 +3880,66 @@
     return data;
   };
 
-  const SmartLmsSupabaseProd = {
-    async init() {
-      try {
-        const res = await fetch('./api/index.php?action=health', { credentials: 'same-origin' });
-        const info = await res.json();
-        if (!res.ok || !info.db_connected) {
-          showToast(info.message || 'Database Supabase belum terhubung. Periksa api/config.php.', 'error');
-          return;
-        }
+  // =========================================================================
+// KONEKSI LANGSUNG KE SUPABASE (TANPA PHP PROXY)
+// =========================================================================
+const SUPABASE_URL = 'https://uiellnzuzunnlrocggoy.supabase.co';
+// Gunakan Anon / Publishable Key (aman untuk frontend dengan RLS)
+const SUPABASE_ANON_KEY = 'sb_publishable_d7eM2WOLJpXQIav1aKbiWA_AvKNg6-G';
 
-        const stRes = await fetch('./api/index.php?action=load_state', { credentials: 'same-origin' });
-        const payload = await stRes.json();
-        if (payload && payload.ok && payload.state && payload.state.school_profile) {
-          DataRepo.data = payload.state;
-          // Pastikan nama akun admin adalah "Admin" dan tidak ada akun demo tersisa dari versi lama
-          const demoUsernames = ['kepsek','wakasek','guru.budi','guru.siti','siswa.andi','siswa.rina','siswa.dimas','siswa.nadia','ortu.ahmad','ortu.dewi'];
-          const hadDemo = (DataRepo.data.users || []).some(u => demoUsernames.includes(u.username) || String(u.full_name || '').includes('DEMO'));
-          if (hadDemo) {
-            DataRepo.data = createSeedData();
-            await fetch('./api/index.php?action=save_state', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              credentials: 'same-origin',
-              body: JSON.stringify({ state: DataRepo.data })
-            });
-          } else {
-            const adm = (DataRepo.data.users || []).find(u => u.username === 'admin');
-            if (adm && adm.full_name !== 'Admin') adm.full_name = 'Admin';
-          }
-        } else {
-          DataRepo.data = createSeedData();
-          await fetch('./api/index.php?action=save_state', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            credentials: 'same-origin',
-            body: JSON.stringify({ state: DataRepo.data })
-          });
-        }
+const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
-        if (!DataRepo.data.school_settings) DataRepo.data.school_settings = {};
-        DataRepo.data.school_settings.ai_api_configured = Boolean(info.ai_configured);
+const SmartLmsSupabaseDirect = {
+  async init() {
+    try {
+      // 1. Ambil state terbaru dari tabel lms_app_state (id = 1)
+      const { data: row, error } = await supabaseClient
+        .from('lms_app_state')
+        .select('payload_json, updated_at')
+        .eq('id', 1)
+        .maybeSingle();
 
-        DataRepo.save = function() {
-          fetch('./api/index.php?action=save_state', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            credentials: 'same-origin',
-            body: JSON.stringify({ state: DataRepo.data })
-          }).then(r => {
-            if (!r.ok) showToast('Gagal menyimpan perubahan ke Supabase.', 'error');
-          }).catch(() => {
-            showToast('Koneksi ke server Supabase terputus.', 'error');
-          });
-        };
-
-        render();
-      } catch (err) {
-        showToast('Tidak dapat terhubung ke api/index.php. Pastikan aplikasi dijalankan di hosting PHP + konfigurasi Supabase.', 'warning');
+      if (error) {
+        showToast('Gagal memuat dari Supabase: ' + error.message, 'error');
+        return;
       }
-    }
-  };
-  SmartLmsSupabaseProd.init();
 
-  if ('serviceWorker' in navigator && window.location.protocol === 'https:') {
-    window.addEventListener('load', () => {
-      navigator.serviceWorker.register('./sw.js').catch(() => {});
-    });
+      if (row && row.payload_json && row.payload_json.school_profile) {
+        DataRepo.data = row.payload_json;
+      } else {
+        // Jika database masih kosong, isi dengan seed awal
+        DataRepo.data = createSeedData();
+        await this.saveToCloud();
+      }
+
+      // 2. Override DataRepo.save() agar setiap perubahan langsung tersimpan ke Supabase
+      DataRepo.save = () => {
+        try { localStorage.setItem(DB_KEY, JSON.stringify(DataRepo.data)); } catch (e) {}
+        this.saveToCloud();
+      };
+
+      render();
+    } catch (err) {
+      showToast('Koneksi Supabase error: ' + err.message, 'warning');
+    }
+  },
+
+  async saveToCloud() {
+    const { error } = await supabaseClient
+      .from('lms_app_state')
+      .upsert({
+        id: 1,
+        payload_json: DataRepo.data,
+        updated_at: new Date().toISOString()
+      }, { onConflict: 'id' });
+
+    if (error) {
+      showToast('Gagal menyimpan ke Supabase: ' + error.message, 'error');
+    }
   }
-})();
+};
+
+SmartLmsSupabaseDirect.init();
 </script>
 </body>
 </html>
