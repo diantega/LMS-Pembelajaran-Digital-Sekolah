@@ -975,8 +975,9 @@
 
     const ctxLvl = document.getElementById('chart-students-level');
     if (ctxLvl && window.Chart) {
-      const labels = db.education_levels.map(l => l.code);
-      const counts = db.education_levels.map(l => {
+      const activeLevels = db.education_levels.filter(l => l.is_active);
+      const labels = activeLevels.map(l => l.code);
+      const counts = activeLevels.map(l => {
         const clsIds = db.classes.filter(c => c.education_level_id === l.id && c.academic_year_id === activeYr.id).map(c => c.id);
         return db.class_enrollments.filter(e => clsIds.includes(e.class_id) && e.status === 'Aktif').length;
       });
@@ -2600,7 +2601,7 @@
             </select>
             <select id="rep-level" class="px-3 py-2 text-sm rounded-xl border border-slate-300">
               <option value="ALL">Semua Jenjang</option>
-              ${db.education_levels.map(l => `<option value="${l.id}" ${f.levelId === l.id ? 'selected' : ''}>${esc(l.code)}</option>`).join('')}
+              ${db.education_levels.filter(l => l.is_active).map(l => `<option value="${l.id}" ${f.levelId === l.id ? 'selected' : ''}>${esc(l.code)}</option>`).join('')}
             </select>
           </div>
           <button id="btn-export-report-csv" class="px-4 py-2 rounded-xl bg-blue-700 text-white text-xs font-semibold flex items-center gap-1.5">
@@ -3018,7 +3019,7 @@
           <div class="grid grid-cols-2 gap-3">
             <div><label class="block text-xs font-semibold mb-1">Kode Mapel</label><input name="code" required placeholder="BIN-8" class="w-full px-3 py-2 text-sm rounded-xl border border-slate-300" /></div>
             <div><label class="block text-xs font-semibold mb-1">Nama Mapel</label><input name="name" required class="w-full px-3 py-2 text-sm rounded-xl border border-slate-300" /></div>
-            <div><label class="block text-xs font-semibold mb-1">Jenjang</label><select name="lvl" class="w-full px-3 py-2 text-sm rounded-xl border border-slate-300">${db.education_levels.map(l=>`<option value="${l.id}">${l.code}</option>`).join('')}</select></div>
+            <div><label class="block text-xs font-semibold mb-1">Jenjang</label><select name="lvl" class="w-full px-3 py-2 text-sm rounded-xl border border-slate-300">${db.education_levels.filter(l=>l.is_active).map(l=>`<option value="${l.id}">${l.code}</option>`).join('')}</select></div>
             <div><label class="block text-xs font-semibold mb-1">Alokasi JP/Minggu</label><input name="jp" type="number" value="4" class="w-full px-3 py-2 text-sm rounded-xl border border-slate-300" /></div>
           </div>
           <div><label class="block text-xs font-semibold mb-1">Capaian Pembelajaran (CP)</label><textarea name="cp" rows="2" class="w-full px-3 py-2 text-sm rounded-xl border border-slate-300"></textarea></div>
