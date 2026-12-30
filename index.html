@@ -3863,83 +3863,92 @@
   DataRepo.load();
   loadSession();
   render();
-  // =========================================================================
-  // PRODUCTION SUPABASE (POSTGRESQL) + PHP PROXY + GEMINI 3.5 FLASH LITE BRIDGE
-  // =========================================================================
-  window.__SMART_LMS_AI_CALL__ = async function(payload) {
-    const res = await fetch('./api/index.php?action=ai_generate', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      credentials: 'same-origin',
-      body: JSON.stringify(payload)
-    });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok || !data.ok) {
-      throw new Error(data.message || 'Gagal menghubungi server Gemini AI.');
-    }
-    return data;
-  };
 
   // =========================================================================
-// KONEKSI LANGSUNG KE SUPABASE (TANPA PHP PROXY)
-// =========================================================================
-const SUPABASE_URL = 'https://uiellnzuzunnlrocggoy.supabase.co';
-// Gunakan Anon / Publishable Key (aman untuk frontend dengan RLS)
-const SUPABASE_ANON_KEY = 'sb_publishable_d7eM2WOLJpXQIav1aKbiWA_AvKNg6-G';
+  // KONEKSI LANGSUNG KE SUPABASE (TANPA PHP PROXY)
+  // =========================================================================
+  const SUPABASE_URL = 'https://uiellnzuzunnlrocggoy.supabase.co';
+  const SUPABASE_ANON_KEY = 'sb_publishable_d7eM2WOLJpXQIav1aKbiWA_AvKNg6-G';
 
-const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+  const SmartLmsSupabaseDirect = {
+    client: null,
 
-const SmartLmsSupabaseDirect = {
-  async init() {
-    try {
-      // 1. Ambil state terbaru dari tabel lms_app_state (id = 1)
-      const { data: row, error } = await supabaseClient
-        .from('lms_app_state')
-        .select('payload_json, updated_at')
-        .eq('id', 1)
-        .maybeSingle();
-
-      if (error) {
-        showToast('Gagal memuat dari Supabase: ' + error.message, 'error');
+    async init() {
+      if (!window.supabase || typeof window.supabase.createClient !== 'function') {
+        showToast('Library Supabase JS belum termuat. Periksa koneksi internet.', 'warning');
         return;
       }
 
-      if (row && row.payload_json && row.payload_json.school_profile) {
-        DataRepo.data = row.payload_json;
-      } else {
-        // Jika database masih kosong, isi dengan seed awal
-        DataRepo.data = createSeedData();
-        await this.saveToCloud();
+      try {
+        this.client = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+        const { data: row, error } = await this.client
+          .from('lms_app_state')
+          .select('payload_json, updated_at')
+          .eq('id', 1)
+          .maybeSingle();
+
+        if (error) {
+          console.error('Supabase load error:', error);
+          showToast('Gagal memuat data dari Supabase: ' + error.message, 'error');
+          return;
+        }
+
+        if (row && row.payload_json && row.payload_json.school_profile) {
+          DataRepo.data = row.payload_json;
+          const adm = (DataRepo.data.users || []).find(u => u.username === 'admin');
+          if (adm && adm.full_name !== 'Admin') adm.full_name = 'Admin';
+        } else {
+          // Jika tabel masih kosong, simpan seed awal ke Supabase
+          DataRepo.data = createSeedData();
+          await this.saveToCloud();
+        }
+
+        if (!DataRepo.data.school_settings) DataRepo.data.school_settings = {};
+        DataRepo.data.school_settings.ai_api_configured = false;
+
+        // Sinkronisasi otomatis: simpan ke localStorage + Supabase
+        DataRepo.save = () => {
+          try { localStorage.setItem(DB_KEY, JSON.stringify(DataRepo.data)); } catch (e) {}
+          this.saveToCloud();
+        };
+
+        loadSession();
+        render();
+      } catch (err) {
+        console.error('Supabase init error:', err);
+        showToast('Koneksi Supabase gagal: ' + (err.message || err), 'warning');
       }
+    },
 
-      // 2. Override DataRepo.save() agar setiap perubahan langsung tersimpan ke Supabase
-      DataRepo.save = () => {
-        try { localStorage.setItem(DB_KEY, JSON.stringify(DataRepo.data)); } catch (e) {}
-        this.saveToCloud();
-      };
+    async saveToCloud() {
+      if (!this.client) return;
+      const { error } = await this.client
+        .from('lms_app_state')
+        .upsert({
+          id: 1,
+          payload_json: DataRepo.data,
+          updated_at: new Date().toISOString()
+        }, { onConflict: 'id' });
 
-      render();
-    } catch (err) {
-      showToast('Koneksi Supabase error: ' + err.message, 'warning');
+      if (error) {
+        console.error('Supabase save error:', error);
+        showToast('Gagal menyimpan ke Supabase: ' + error.message, 'error');
+      }
     }
-  },
+  };
 
-  async saveToCloud() {
-    const { error } = await supabaseClient
-      .from('lms_app_state')
-      .upsert({
-        id: 1,
-        payload_json: DataRepo.data,
-        updated_at: new Date().toISOString()
-      }, { onConflict: 'id' });
+  SmartLmsSupabaseDirect.init();
 
-    if (error) {
-      showToast('Gagal menyimpan ke Supabase: ' + error.message, 'error');
-    }
+  if ('serviceWorker' in navigator && window.location.protocol === 'https:') {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('./sw.js').catch(() => {});
+    });
   }
-};
-
-SmartLmsSupabaseDirect.init();
+})();
+</script>
+</body>
+</html>
 </script>
 </body>
 </html>
