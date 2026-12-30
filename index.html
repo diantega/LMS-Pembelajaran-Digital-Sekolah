@@ -1651,7 +1651,10 @@
                 </div>
                 <p class="text-xs text-slate-600 mt-1.5">${esc(cur.description)}</p>
                 <div class="flex flex-wrap gap-1 mt-3">
-                  ${cur.level_ids.map(lid => `<span class="px-2 py-0.5 rounded bg-white border border-slate-200 text-[11px] font-medium">${esc(getLevelById(lid)?.code || lid)}</span>`).join('')}
+                  ${cur.level_ids
+                    .filter(lid => getLevelById(lid)?.is_active)
+                    .map(lid => `<span class="px-2 py-0.5 rounded bg-white border border-slate-200 text-[11px] font-medium">${esc(getLevelById(lid)?.code || lid)}</span>`)
+                    .join('') || '<span class="text-[11px] text-slate-400 italic">Tidak ada jenjang aktif</span>'}
                 </div>
               </div>
             `).join('')}
