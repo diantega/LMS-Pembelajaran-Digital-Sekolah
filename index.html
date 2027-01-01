@@ -3963,7 +3963,8 @@
         }
 
         if (!DataRepo.data.school_settings) DataRepo.data.school_settings = {};
-        DataRepo.data.school_settings.ai_api_configured = false;
+        // Otomatis aktifkan status AI jika GEMINI_API_KEY sudah diisi
+        DataRepo.data.school_settings.ai_api_configured = Boolean(GEMINI_API_KEY && !GEMINI_API_KEY.includes('GANTI_DENGAN'));
 
         // Sinkronisasi otomatis: simpan ke localStorage + Supabase
         DataRepo.save = () => {
