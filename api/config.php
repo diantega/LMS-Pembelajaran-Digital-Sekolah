@@ -14,6 +14,6 @@ return [
     'supabase_service_key' => 'sb_publishable_d7eM2WOLJpXQIav1aKbiWA_AvKNg6-G',
 
     // Opsional: Google AI Studio API Key untuk fitur AI Learning Assistant
-    'gemini_api_key'       => 'AQ.Ab8RN6KcbCywA48RGUbBjol8iNTaFs9AyUHisEcPEPy-vJlA0A',
-    'gemini_model'         => 'gemini-3.5-flash-lite',
+    'gemini_api_key'       => 'AQ.Ab8RN6IQmhZlboBRA9fikIFaJ2r_t2xEYyHxBnSv4S9LOwW3KA',
+    'gemini_model'         => 'gemini-2.5-flash-lite',
 ];
